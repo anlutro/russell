@@ -27,6 +27,12 @@ which you can then open in your favourite text editor. The process is the same
 for `russell new post`. You can change the filename yourself to modify what the
 resulting .html file will be named.
 
+### Listing posts
+
+`russell list` prints a table of your posts, newest first. Use `russell list foo`
+to only show posts with "foo" in the title, `--tag bar` to only show posts tagged
+"bar", and `--drafts` to list drafts instead.
+
 ### Generating the blog
 
 `russell generate` will run the `generate` function in your `config.py`, which
