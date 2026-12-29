@@ -14,6 +14,8 @@ import webbrowser
 import dateutil.tz
 import slugify
 
+import russell.content
+
 
 def load_config_py(path=None):
     if path is None:
@@ -109,6 +111,34 @@ def publish(draft_file, update_pubdate=True):
     os.remove(old_path)
 
 
+def list_posts(search=None, tags=None, drafts=False):
+    posts = []
+    for root, _, files in os.walk("drafts" if drafts else "posts"):
+        for file in files:
+            path = os.path.join(root, file)
+            post = russell.content.Post.from_file(path)
+            if search and search.lower() not in post.title.lower():
+                continue
+            if tags and not post.has_tags(tags):
+                continue
+            # pubdates taken from the file's timestamp don't have a timezone
+            posts.append((post.pubdate.astimezone(), post, path))
+
+    if not posts:
+        print("No posts found")
+        return
+
+    posts.sort(key=lambda item: item[0], reverse=True)
+    rows = [("DATE", "TITLE", "TAGS", "FILE")]
+    for pubdate, post, path in posts:
+        tag_titles = ", ".join(tag.title for tag in post.tags)
+        rows.append((pubdate.strftime("%Y-%m-%d"), post.title, tag_titles, path))
+    widths = [max(len(cell) for cell in column) for column in zip(*rows)]
+    for row in rows:
+        cells = (cell.ljust(width) for cell, width in zip(row, widths))
+        print("  ".join(cells).rstrip())
+
+
 def generate():
     russell_config = load_config_py()
     russell_config.generate()
@@ -187,6 +217,22 @@ def get_parser():
         "--no-update-pubdate", action="store_false", dest="update_pubdate", default=True
     )
 
+    list_parser = cmd_subparsers.add_parser("list")
+    list_parser.add_argument(
+        "search", nargs="?", help="only show posts with this text in the title"
+    )
+    list_parser.add_argument(
+        "-t",
+        "--tag",
+        action="append",
+        dest="tags",
+        metavar="TAG",
+        help="only show posts with this tag, can be used more than once",
+    )
+    list_parser.add_argument(
+        "-d", "--drafts", action="store_true", default=False, help="list drafts instead"
+    )
+
     generate_parser = cmd_subparsers.add_parser("generate")
     generate_parser.add_argument("--root-url")
 
@@ -236,6 +282,8 @@ def main(args=None):
             )
     if args.command == "publish":
         return publish(args.draft_file, update_pubdate=args.update_pubdate)
+    if args.command == "list":
+        return list_posts(args.search, tags=args.tags, drafts=args.drafts)
     if args.command == "generate":
         return generate()
     if args.command == "serve":
