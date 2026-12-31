@@ -22,10 +22,18 @@ structure in the current working directory to get you started.
 
 ### Creating pages/posts
 
-`russell new page "My Test Page"` will create the file 'pages/my-test-page.md',
-which you can then open in your favourite text editor. The process is the same
-for `russell new post`. You can change the filename yourself to modify what the
-resulting .html file will be named.
+`russell new page "My Test Page"` creates `pages/my-test-page.md`.
+
+`russell new post "My First Post"` creates a file such as
+`posts/2024-02-29-my-first-post.md`. The date sorts posts by publication date
+in a directory listing. The URL is still `/posts/my-first-post`. Russell ignores
+one leading `YYYY-MM-DD-` in post filenames only. Use `slug:` to override the
+URL, for example if you want to keep a date in an existing URL.
+
+Add `--draft` to create the file in `drafts/`. Running
+`russell publish drafts/2024-02-29-my-first-post.md` moves it to `posts/`
+and updates both the filename and the `pubdate:` field. Use
+`--no-update-pubdate` to keep the original publication date.
 
 ### Generating the blog
 

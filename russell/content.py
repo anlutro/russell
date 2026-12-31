@@ -24,6 +24,17 @@ def render_markdown_from_file(path):
         return render_markdown(fh.read())
 
 
+def strip_post_date(name):
+    match = re.fullmatch(r"(\d{4}-\d{2}-\d{2})-(.+)", name)
+    if not match:
+        return name
+    try:
+        datetime.fromisoformat(match[1])
+    except ValueError:
+        return name
+    return match[2]
+
+
 def schema_url(url, https=False):
     """
     Convert schemaless URLs like //localhost to http:// or https:// URLs.
@@ -197,6 +208,8 @@ class Entry(Content):
 
         # the filename will be the default slug - can be overridden later
         kwargs["slug"] = os.path.splitext(os.path.basename(path))[0]
+        if issubclass(cls, Post):
+            kwargs["slug"] = strip_post_date(kwargs["slug"])
 
         # TODO: ideally this should be part of the Post class.
         # if a pubdate isn't explicitly passed, get it from the file metadata
@@ -291,7 +304,13 @@ class Post(Entry):
             try:
                 kwargs["pubdate"] = dateutil.parser.parse(pubdate_str)
             except ValueError:
-                LOG.warning("invalid pubdate given", exc_info=True)
+                # Older drafts can contain a localized timezone name from %Z.
+                try:
+                    kwargs["pubdate"] = datetime.strptime(
+                        pubdate_str, "%Y-%m-%d %H:%M %Z"
+                    ).replace(tzinfo=SYSTEM_TZINFO)
+                except ValueError:
+                    LOG.warning("invalid pubdate given", exc_info=True)
             if "pubdate" in kwargs and not kwargs["pubdate"].tzinfo:
                 kwargs["pubdate"] = kwargs["pubdate"].replace(tzinfo=SYSTEM_TZINFO)
                 LOG.warning(

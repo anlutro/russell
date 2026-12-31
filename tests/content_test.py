@@ -102,6 +102,25 @@ def test_content_manager_root_url():
     assert post.url == "//example.com/posts/hello-world"
 
 
+def test_dated_post_filename(tmp_path):
+    path = tmp_path / "2024-02-29-hello-world.md"
+    path.write_text("# A different title\npubdate: 2024-03-01 09:00 UTC\n\nBody")
+    post = ContentManager("//example.com").Post.from_file(path)
+    assert post.url == "//example.com/posts/hello-world"
+    assert post.pubdate.isoformat() == "2024-03-01T09:00:00+00:00"
+    assert Page.from_file(path).slug == "2024-02-29-hello-world"
+
+    path.write_text("# Title\nslug: custom-url\n\nBody")
+    assert Post.from_file(path).slug == "custom-url"
+
+
+def test_post_filename_without_a_valid_date_prefix(tmp_path):
+    for name in ("hello-world", "2023-02-29-hello", "2024-02-29"):
+        path = tmp_path / (name + ".md")
+        path.write_text("# Title\n\nBody")
+        assert Post.from_file(path).slug == name
+
+
 def test_content_manager_tags():
     cm = ContentManager(root_url="//example.com")
     md = "# Hello world!\ntags:Foo Bar, Bar Baz\n\nThis is a test post."
