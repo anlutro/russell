@@ -10,9 +10,12 @@ import re
 import shutil
 import subprocess
 import webbrowser
+from pathlib import Path
 
 import dateutil.tz
 import slugify
+
+import russell.content
 
 
 def load_config_py(path=None):
@@ -70,43 +73,57 @@ def new_page(title):
     print("Created new page in", path)
 
 
+def _post_path(directory, filename, pubdate):
+    directory.mkdir(parents=True, exist_ok=True)
+    # A different date on disk still generates the same post URL.
+    for path in directory.iterdir():
+        if russell.content.strip_post_date(path.name) == filename:
+            print(path, "already exists!")
+            return None
+    return directory / f"{pubdate.date()}-{filename}"
+
+
 def new_post(title, draft=False, tags=None, subtitle=None):
-    path = os.path.join("drafts" if draft else "posts", slugify.slugify(title) + ".md")
-    if os.path.exists(path):
-        print(path, "already exists!")
-        return
     now = datetime.datetime.now(dateutil.tz.tzlocal())
-    data = {"pubdate": now.strftime("%Y-%m-%d %H:%M %Z")}
+    directory = Path("drafts" if draft else "posts")
+    path = _post_path(directory, slugify.slugify(title) + ".md", now)
+    if path is None:
+        return
+    data = {"pubdate": now.isoformat(" ", timespec="minutes")}
     if tags:
         data["tags"] = ", ".join(tags)
     if subtitle:
         data["subtitle"] = subtitle
     data_lines = "\n".join("%s: %s" % (tag, value) for tag, value in data.items())
-    if not os.path.exists(os.path.dirname(path)):
-        os.makedirs(os.path.dirname(path))
-    with open(path, "w+") as post_file:
+    with path.open("x") as post_file:
         post_file.write("# %s\n%s\n\nPost body here\n" % (title, data_lines))
     print("Created new post in", path)
 
 
 def publish(draft_file, update_pubdate=True):
-    old_path = os.path.abspath(draft_file)
-    drafts_path = os.path.abspath("drafts")
-    posts_path = os.path.abspath("posts")
-    assert old_path.startswith(drafts_path)
+    old_path = Path(os.path.abspath(draft_file))
+    relative = old_path.relative_to(Path.cwd() / "drafts")
+    if update_pubdate:
+        pubdate = datetime.datetime.now(dateutil.tz.tzlocal())
+    else:
+        pubdate = russell.content.Post.from_file(old_path).pubdate
 
-    now = datetime.datetime.now(dateutil.tz.tzlocal())
-    new_pubdate = now.strftime("%Y-%m-%d %H:%M %Z")
-
-    new_path = old_path.replace(drafts_path, posts_path)
+    filename = russell.content.strip_post_date(old_path.name)
+    new_path = _post_path(Path("posts") / relative.parent, filename, pubdate)
+    if new_path is None:
+        return
     print("Moving", old_path, "to", new_path)
-    with open(old_path, "rt") as old_fh, open(new_path, "wt") as new_fh:
+    with old_path.open() as old_fh, new_path.open("x") as new_fh:
+        in_header = True
         for line in old_fh:
-            if line.startswith("pubdate") and update_pubdate:
+            if line == "\n":
+                in_header = False
+            if in_header and update_pubdate and line.startswith("pubdate:"):
+                new_pubdate = pubdate.isoformat(" ", timespec="minutes")
                 print("Changing pubdate to", new_pubdate)
                 line = "pubdate: " + new_pubdate + "\n"
             new_fh.write(line)
-    os.remove(old_path)
+    old_path.unlink()
 
 
 def generate():
